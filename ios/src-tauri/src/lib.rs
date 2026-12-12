@@ -21,6 +21,7 @@ struct Game {
 }
 
 extern "C" {
+    fn rl_request(action: *const c_char, context: *mut c_void);
     fn rl_installed(url: *const c_char) -> bool;
     fn rl_open(url: *const c_char, context: *mut c_void);
 }
@@ -29,6 +30,28 @@ extern "C" {
 #[no_mangle]
 unsafe extern "C" fn rl_complete(context: *mut c_void, success: bool) {
     let _ = Box::from_raw(context.cast::<oneshot::Sender<bool>>()).send(success);
+}
+
+// Copy Swift's temporary buffer before the native completion returns.
+type Reply = Result<serde_json::Value, ()>;
+
+#[no_mangle]
+unsafe extern "C" fn rl_response(context: *mut c_void, data: *const u8, length: usize) {
+    let sender = Box::from_raw(context.cast::<oneshot::Sender<Reply>>());
+    let reply = if data.is_null() {
+        Err(())
+    } else {
+        serde_json::from_slice(std::slice::from_raw_parts(data, length)).map_err(|_| ())
+    };
+    let _ = sender.send(reply);
+}
+
+#[tauri::command]
+async fn launcher(action: String) -> Reply {
+    let action = CString::new(action).map_err(|_| ())?;
+    let (sender, result) = oneshot::channel();
+    unsafe { rl_request(action.as_ptr(), Box::into_raw(Box::new(sender)).cast()) };
+    result.await.map_err(|_| ())?
 }
 
 #[tauri::command]
@@ -47,6 +70,7 @@ enum Destination {
     Play,
     Project,
     Setup,
+    Website,
 }
 
 #[tauri::command]
@@ -55,11 +79,24 @@ async fn open_game(
     destination: Destination,
     library: tauri::State<'_, Library>,
 ) -> Result<bool, ()> {
-    let game = library.games.iter().find(|g| g.id == id).ok_or(())?;
+    let game = || library.games.iter().find(|g| g.id == id).ok_or(());
     let target = match destination {
-        Destination::Project => game.repo.clone(),
+        Destination::Project => game()?.repo.clone(),
         Destination::Setup => "https://github.com/chrissotraidis/padmint#readme".to_string(),
-        Destination::Play => format!("{}://", game.link),
+        Destination::Play => format!("{}://", game()?.link),
+        Destination::Website => {
+            let slug = id.strip_prefix("rl:").ok_or(())?;
+            if slug.is_empty()
+                || slug == "."
+                || slug == ".."
+                || !slug
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+            {
+                return Err(());
+            }
+            format!("https://recomplauncher.com/game/{slug}")
+        }
     };
     let url = CString::new(target).map_err(|_| ())?;
     let (sender, result) = oneshot::channel();
@@ -73,7 +110,7 @@ pub fn run() {
     let library: Library = serde_json::from_str(include_str!("../../library.json")).unwrap();
     tauri::Builder::default()
         .manage(library)
-        .invoke_handler(tauri::generate_handler![catalog, open_game])
+        .invoke_handler(tauri::generate_handler![catalog, open_game, launcher])
         .run(tauri::generate_context!())
         .expect("failed to start RecompLauncher");
 }

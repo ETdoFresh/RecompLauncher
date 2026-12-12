@@ -1,6 +1,8 @@
 # RecompLauncher for iPhone and iPad
 
-This fork shares the upstream phone cards, icons, typography, styles and translations. A small Tauri 2 target uses UIKit to check and open separately installed games. The iOS catalog, favorites and recent launches are local. Game icons load from PadMint over HTTPS.
+This fork shares the upstream phone cards, icons, typography, styles and translations. A small Tauri 2 target uses UIKit to check and open separately installed games. Home and Catalog load the official RecompLauncher project list. The app caches it for an hour and falls back to the last successful copy when offline. Filter by RecompLauncher, iOS · PadMint or original console. A store project opens its website. Play appears for installed PadMint apps.
+
+Open Account, tap Sign in and approve the device on the official website. Return to the launcher to finish. The app stores the session in this device’s Keychain and reads the account’s saved projects into Library. Favorites and recent launches stay local. Sign out removes the local session and requests revocation on the server.
 
 Install a game using [PadMint](https://github.com/chrissotraidis/padmint#readme), then return to the launcher. Library shows apps that register a supported PadMint URL scheme. Games in the same app share a launch target. Setup opens the builder instructions and Game page opens the port repository. Play hands off to the installed app. Signing, game builds and updates run outside this launcher.
 

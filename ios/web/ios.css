@@ -35,3 +35,14 @@
 .detail [aria-pressed=true] { color: var(--acc) }
 .ph-ui .ph-gsub { font-size: 12px }
 .ph-ui .ph-hs, .ph-ui .ph-grid { align-items: start }
+.ph-ui .poster { aspect-ratio: 2/3; border-radius: 14px }
+.ph-ui .ph-hero > button { height: clamp(260px, 42vh, 410px) }
+.ph-ui .ph-hero .info { bottom: 14px }
+.ph-ui .ph-hero .hb { -webkit-line-clamp: 2 }
+#screen .brand { margin-bottom: 10px }
+.brand .ph-btn { margin-inline-start: auto; max-width: 38%; padding: 0 12px; font-size: 12px }
+.brand img { max-width: 46% }
+.filters { display: flex; gap: 8px; margin-top: 12px }
+.filters select { min-width: 0; max-width: 52%; color-scheme: dark }
+#results > button { display: flex; margin: 0 auto }
+.detail { overflow-wrap: anywhere }

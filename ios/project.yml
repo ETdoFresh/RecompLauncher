@@ -6,6 +6,7 @@ targets:
     deploymentTarget: '16.0'
     sources:
       - main.swift
+      - LauncherService.swift
       - build/Assets.xcassets
     settings:
       base:
