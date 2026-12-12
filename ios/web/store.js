@@ -1,5 +1,6 @@
 // Keep the account's project IDs distinct from the installed PadMint app IDs.
 function storeCatalog(source) {
+  const native = new Map(Object.entries(source.nativePlayers || {}));
   const players = new Set(source.players);
   const platforms = new Map(source.origins.map(item => [item.id, item.name]));
   const apps = source.apps.map(app => ({
@@ -19,8 +20,15 @@ function storeCatalog(source) {
     systems: app.systems || [],
     store: true,
     webPlayer: players.has(app.id),
+    nativePlayer: native.has(app.id),
   }));
   const index = new Map(apps.map(app => [app.id, app]));
+  // A bundled engine can run on first launch offline, or after a catalog removal.
+  for (const [id, name] of native) {
+    if (index.has('rl:' + id)) continue;
+    apps.push({ id: 'rl:' + id, title: name, name, platform: 'iOS', systems: [], art: '',
+      store: true, nativePlayer: true, downloads: 0, released: '' });
+  }
   const featured = source.banner.map(id => index.get('rl:' + id)).filter(app => app?.hero);
   return { apps, featured, offline: source.offline };
 }
@@ -33,10 +41,11 @@ function storeImage(url, width) {
 function filterGames(games, { query, origin, order }) {
   const terms = query.trim().toLocaleLowerCase().split(/\s+/);
   const matches = games.filter(game => {
+    if (origin === 'native' && !game.nativePlayer) return false;
     if (origin === 'web' && !game.webPlayer) return false;
     if (origin === 'ios' && game.store) return false;
     if (origin === 'store' && !game.store) return false;
-    if (origin && !['store', 'ios', 'web'].includes(origin) && game.platform !== origin) return false;
+    if (origin && !['store', 'ios', 'web', 'native'].includes(origin) && game.platform !== origin) return false;
     const fields = [game.title, game.name, game.platform, game.author, ...(game.systems || [])];
     const text = fields.join(' ').toLocaleLowerCase();
     return terms.every(term => text.includes(term));

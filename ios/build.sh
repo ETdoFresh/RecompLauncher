@@ -10,7 +10,7 @@ case "$sdk" in
     *) exit 2 ;;
 esac
 if [ "$#" -gt 0 ]; then shift; fi
-python3 prepare.py
+RL_SDK="$sdk" python3 prepare.py
 xcodegen generate
 cargo build --manifest-path src-tauri/Cargo.toml --locked --features custom-protocol --target "$target" --release
 mkdir -p "build/$sdk"

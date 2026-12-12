@@ -1,0 +1,35 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const view = vm.createContext({});
+vm.runInContext(fs.readFileSync(path.join(__dirname, '../ios/web/store.js'), 'utf8'), view);
+
+test('an embedded game stays available without a cached catalog', () => {
+  const catalog = view.storeCatalog({
+    apps: [], origins: [], banner: [], offline: true, nativePlayers: { example: 'Example' }
+  });
+  const games = view.filterGames(catalog.apps, { query: 'example', origin: 'native' });
+  assert.equal(games.length, 1);
+  assert.equal(games[0].id, 'rl:example');
+  assert.equal(games[0].nativePlayer, true);
+  assert.equal(catalog.offline, true);
+});
+
+test('only the signed build selects native games, with one entry per catalog project', () => {
+  const source = {
+    apps: [
+      { id: 'one', name: 'First', origin: 'pc' },
+      { id: 'two', name: 'Second', origin: 'pc', nativePlayer: true }
+    ],
+    origins: [], banner: [], players: ['two'], nativePlayers: { one: 'Engine' }
+  };
+  const { apps } = view.storeCatalog(source);
+  assert.equal(apps.length, 2);
+  assert.equal(apps[0].title, 'First');
+  assert.equal(apps[1].nativePlayer, false);
+  assert.equal(view.filterGames(apps, { query: '', origin: 'web' })[0].id, 'rl:two');
+  assert.equal(view.filterGames(apps, { query: '', origin: 'native' })[0].id, 'rl:one');
+});

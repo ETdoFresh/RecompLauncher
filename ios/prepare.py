@@ -42,6 +42,23 @@ if registry := os.getenv('RL_WEB_PLAYERS'):
         if url.scheme != 'https' or not url.hostname or url.username or url.password or not url.path.endswith('/'):
             raise ValueError('Use a public HTTPS game directory ending in /')
 (build / 'WebPlayers.json').write_text(json.dumps(players))
+engines = {}
+dependencies = []
+if registry := os.getenv('RL_NATIVE_PLAYERS'):
+    registry = Path(registry).resolve()
+    engines = json.loads(registry.read_text())
+    for project, name in engines.items():
+        if not re.fullmatch(r'[a-zA-Z0-9_.-]+', project) or not re.fullmatch(r'[A-Za-z][A-Za-z0-9_]*', name):
+            raise ValueError('Invalid native player identifier')
+        if project in players:
+            raise ValueError('Choose one player per project')
+    for name in sorted(set(engines.values())):
+        framework = registry.parent / ('build-' + os.environ['RL_SDK']) / (name + '.framework')
+        if not (framework / name).is_file():
+            raise FileNotFoundError(framework)
+        dependencies.append(dict(framework=str(framework), embed=True, link=False, codeSign=True))
+spec = {'targets': {'RecompLauncher': {'dependencies': dependencies}}}
+(build / 'Native.json').write_text(json.dumps(spec))
 source = '../src-tauri/icons/icon.png'
 Path('src-tauri/icons').mkdir(exist_ok=True)
 shutil.copy(source, 'src-tauri/icons/icon.png')
@@ -55,11 +72,12 @@ image = {'idiom': 'universal', 'platform': 'ios', 'size': '1024x1024', 'filename
     'CFBundleName': '$(PRODUCT_NAME)',
     'CFBundleExecutable': '$(EXECUTABLE_NAME)',
     'CFBundlePackageType': 'APPL',
-    'CFBundleShortVersionString': '0.3.0',
-    'CFBundleVersion': '3',
+    'CFBundleShortVersionString': '0.4.0',
+    'CFBundleVersion': '4',
     'UILaunchScreen': {},
     'UIUserInterfaceStyle': 'Dark',
     'LSApplicationQueriesSchemes': schemes,
+    'RLNativePlayers': engines,
     'UISupportedInterfaceOrientations': ['UIInterfaceOrientation' + direction for direction in
         ['Portrait', 'PortraitUpsideDown', 'LandscapeLeft', 'LandscapeRight']],
 }))

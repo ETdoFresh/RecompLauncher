@@ -6,6 +6,12 @@ Open Account, tap Sign in and approve the device on the official website. Return
 
 Install a game using [PadMint](https://github.com/chrissotraidis/padmint#readme), then return to the launcher. Library shows apps that register a supported PadMint URL scheme. Games in the same app share a launch target. Setup opens the builder instructions and Game page opens the port repository. Play hands off to the installed app. Signing, game builds and updates run outside this launcher.
 
+## Native engines
+
+Set `RL_NATIVE_PLAYERS` to the absolute path of a local JSON file mapping project IDs to framework names, for example `{"example-project":"ExampleEngine"}`. Place the ARM64 framework in `build-iphoneos/ExampleEngine.framework` or `build-iphonesimulator/ExampleEngine.framework` beside that file. The normal build embeds and signs the matching framework. Native entries appear in Ready to Play even when the catalog is unavailable.
+
+Each trusted engine exports `int RLRun(void (*started)(void))` with C linkage. The launcher calls it on the main thread. Call started once the game window is visible. Pump UIKit events during play, handle a return control, release resources and return zero on success. Engines share the host process and must support repeated sessions. A process exit or crash ends the launcher. Use a private save directory and package resources inside the framework. Keep third-party builds and data local.
+
 ## In-app web editions
 
 Choose Library → Web, select a project, then tap Play · Web. The close button returns to the launcher. Each game runs in a separate WKWebView with normal website storage. Games load from their project sites and may ask for original files. Continue Playing records successful page loads.

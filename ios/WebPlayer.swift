@@ -12,14 +12,22 @@ enum WebPlayers {
     }()
 }
 
-@_cdecl("rl_play_web")
-func playWeb(_ raw: UnsafePointer<CChar>, _ context: UnsafeMutableRawPointer) {
+@_cdecl("rl_play_store")
+func playStore(_ raw: UnsafePointer<CChar>, _ context: UnsafeMutableRawPointer) {
     let id = String(cString: raw)
     DispatchQueue.main.async {
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             .first { $0.activationState == .foregroundActive }
-        guard let url = WebPlayers.titles[id], let root = scene?.keyWindow?.rootViewController,
+        guard let window = scene?.keyWindow, let root = window.rootViewController,
               root.presentedViewController == nil else {
+            rl_complete(context, false)
+            return
+        }
+        if let name = NativePlayer.titles[id] {
+            NativePlayer.start(name: name, launcher: window) { success in rl_complete(context, success) }
+            return
+        }
+        guard let url = WebPlayers.titles[id] else {
             rl_complete(context, false)
             return
         }

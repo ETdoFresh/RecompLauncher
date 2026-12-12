@@ -175,8 +175,15 @@ private actor LauncherService {
         let result: Object
         switch action {
         case "list", "refresh":
-            var list = try await catalog(force: action == "refresh")
+            var list: Object
+            do {
+                list = try await catalog(force: action == "refresh")
+            } catch {
+                guard !NativePlayer.titles.isEmpty else { throw error }
+                list = ["apps": [], "origins": [], "banner": [], "offline": true]
+            }
             list["players"] = Array(WebPlayers.titles.keys)
+            list["nativePlayers"] = NativePlayer.titles
             result = list
         case "account": result = try await account()
         case "start": result = try await start()
