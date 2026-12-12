@@ -12,6 +12,8 @@ Set `RL_NATIVE_PLAYERS` to the absolute path of a local JSON file mapping projec
 
 Each trusted engine exports `int RLRun(void (*started)(void))` with C linkage. The launcher calls it on the main thread. Call started once the game window is visible. Pump UIKit events during play, handle a return control, release resources and return zero on success. Engines share the host process and must support repeated sessions. A process exit or crash ends the launcher. Use a private save directory and package resources inside the framework. Keep third-party builds and data local.
 
+An engine may also export `void RLPrepare(void *presenter, void (*done)(bool))`. Play calls this optional hook on the main thread with a borrowed UIKit view controller. The engine can present a setup or build screen. After dismissing it, call done exactly once on the main thread with true to launch or false to cancel. Older engines go straight to RLRun. Keep any compiler input inside the signed framework and run compilation off the UI thread.
+
 ## In-app web editions
 
 Choose Library → Web, select a project, then tap Play · Web. The close button returns to the launcher. Each game runs in a separate WKWebView with normal website storage. Games load from their project sites and may ask for original files. Continue Playing records successful page loads.

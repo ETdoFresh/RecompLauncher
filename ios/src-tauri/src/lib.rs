@@ -23,6 +23,7 @@ struct Game {
 extern "C" {
     fn rl_request(action: *const c_char, context: *mut c_void);
     fn rl_installed(url: *const c_char) -> bool;
+    fn rl_prepare_native(id: *const c_char, context: *mut c_void);
     fn rl_play_store(id: *const c_char, context: *mut c_void);
     fn rl_open(url: *const c_char, context: *mut c_void);
 }
@@ -75,6 +76,14 @@ enum Destination {
 }
 
 #[tauri::command]
+async fn prepare_native(id: String) -> Result<bool, ()> {
+    let project = CString::new(id.strip_prefix("rl:").ok_or(())?).map_err(|_| ())?;
+    let (sender, result) = oneshot::channel();
+    unsafe { rl_prepare_native(project.as_ptr(), Box::into_raw(Box::new(sender)).cast()) };
+    result.await.map_err(|_| ())
+}
+
+#[tauri::command]
 async fn open_game(
     id: String,
     destination: Destination,
@@ -119,7 +128,12 @@ pub fn run() {
     let library: Library = serde_json::from_str(include_str!("../../library.json")).unwrap();
     tauri::Builder::default()
         .manage(library)
-        .invoke_handler(tauri::generate_handler![catalog, open_game, launcher])
+        .invoke_handler(tauri::generate_handler![
+            catalog,
+            open_game,
+            launcher,
+            prepare_native
+        ])
         .run(tauri::generate_context!())
         .expect("failed to start RecompLauncher");
 }

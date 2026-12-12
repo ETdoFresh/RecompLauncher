@@ -5,6 +5,9 @@ import UIKit
 final class NativePlayer: NSObject {
     private typealias Entry = @convention(c) (@convention(c) () -> Void) -> Int32
     static let titles = Bundle.main.object(forInfoDictionaryKey: "RLNativePlayers") as? [String: String] ?? [:]
+    private typealias Prepare = @convention(c) (UnsafeMutableRawPointer, @convention(c) (Bool) -> Void) -> Void
+    private static var prepares: [String: Prepare] = [:]
+    private static var pending: UnsafeMutableRawPointer?
     private static var current: NativePlayer?
     private static var entries: [String: Entry] = [:]
     private let entry: Entry
@@ -28,12 +31,38 @@ final class NativePlayer: NSObject {
         }
         // UIKit classes registered by a framework must live for the life of the process.
         let entry = unsafeBitCast(symbol, to: Entry.self)
+        if let prepare = dlsym(handle, "RLPrepare") {
+            prepares[name] = unsafeBitCast(prepare, to: Prepare.self)
+        }
         entries[name] = entry
         return entry
     }
 
+    static func prepare(id: String, context: UnsafeMutableRawPointer) {
+        guard current == nil, pending == nil, let name = titles[id], resolve(name) != nil else {
+            rl_complete(context, false)
+            return
+        }
+        guard let prepare = prepares[name] else {
+            rl_complete(context, true)
+            return
+        }
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive }
+        guard let root = scene?.keyWindow?.rootViewController, root.presentedViewController == nil else {
+            rl_complete(context, false)
+            return
+        }
+        pending = context
+        prepare(Unmanaged.passUnretained(root).toOpaque()) { play in
+            guard let pending = NativePlayer.pending else { return }
+            NativePlayer.pending = nil
+            rl_complete(pending, play)
+        }
+    }
+
     static func start(name: String, launcher: UIWindow, completion: @escaping (Bool) -> Void) {
-        guard current == nil, let entry = resolve(name) else {
+        guard current == nil, pending == nil, let entry = resolve(name) else {
             completion(false)
             return
         }
@@ -57,4 +86,10 @@ final class NativePlayer: NSObject {
         complete(result == 0)
         Self.current = nil
     }
+}
+
+@_cdecl("rl_prepare_native")
+func prepareNative(_ raw: UnsafePointer<CChar>, _ context: UnsafeMutableRawPointer) {
+    let id = String(cString: raw)
+    DispatchQueue.main.async { NativePlayer.prepare(id: id, context: context) }
 }

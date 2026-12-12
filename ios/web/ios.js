@@ -231,6 +231,13 @@ window.startIOS = async ({ card, empty, ic, img, mark, secHead, TABS }) => {
   async function launch(control, destination) {
     const id = selected;
     control.disabled = true;
+    if (destination === 'play' && find(id)?.nativePlayer) {
+      const proceed = await invoke('prepare_native', { id }).catch(() => false);
+      if (!proceed) {
+        control.disabled = false;
+        return;
+      }
+    }
     const ok = await invoke('open_game', { id, destination }).catch(() => false);
     control.disabled = false;
     if (!ok) {
