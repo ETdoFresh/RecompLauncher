@@ -8,9 +8,9 @@
 // morph(), so covers stay, nothing blinks and nothing jumps under the finger. Everything is laid
 // out at one design size and scaled to the screen (see fit()).
 (function () {
-  // Android only. On Windows, Linux and Mac nothing here runs: no listener, timer or event of the
-  // phone layout is there to empty the desktop's Saves list or ask for achievements twice (droid.js).
-  if (window.__RL_OS__ !== 'android') return;
+  // iOS shares the phone components, with its own library and navigation.
+  const ios = window.__RL_OS__ === 'ios';
+  if (!ios && window.__RL_OS__ !== 'android') return;
   const root = document.getElementById('phone');
   if (!root) return;
 
@@ -190,7 +190,6 @@
   // Kept until the screen turns or changes size: asked once for every game on a page, reading the
   // window's size made the phone lay the page out again each time (a long stall on every tab change).
   let scrW = 0;
-  addEventListener('resize', () => { scrW = 0; });
   const screenW = () => scrW || (scrW = Math.max(window.innerWidth || 0, window.innerHeight || 0, 360));
   const cardW = () => Math.min(window.innerWidth || 440, 440);
   // Wide art, else the cover.
@@ -354,7 +353,7 @@
     return `<svg class="ph-ring" width="${sz}" height="${sz}" viewBox="0 0 ${sz} ${sz}"><circle class="tr" cx="${sz / 2}" cy="${sz / 2}" r="${r}"/><circle class="pr" data-pr="${esc(id)}" data-c="${c}" cx="${sz / 2}" cy="${sz / 2}" r="${r}" stroke-dasharray="${c}" stroke-dashoffset="${off}"/></svg>`;
   };
 
-  const card = (a, sub, wide) => `<button type="button" class="ph-gcard ph-press${wide ? ' wide' : ''}" data-open="${esc(a.id)}" data-key="g:${esc(a.id)}">${wide ? wideBox(a) : coverBox(a)}<span class="ph-gname">${esc(a.name)}</span><span class="ph-gsub">${sub == null ? listLine(a) : sub}</span></button>`;
+  const card = (a, sub, wide, artwork) => `<button type="button" class="ph-gcard ph-press${wide ? ' wide' : ''}" data-open="${esc(a.id)}" data-key="g:${esc(a.id)}">${artwork ?? (wide ? wideBox(a) : coverBox(a))}<span class="ph-gname">${esc(a.name)}</span><span class="ph-gsub">${sub == null ? listLine(a) : sub}</span></button>`;
   // The small button beside a game in a list, as an app store has it: Get installs right there,
   // Open starts the game, and a download shows its ring (a tap cancels it).
   function getBtn(a) {
@@ -376,6 +375,13 @@
   }
   const empty = (icon, html) => `<div class="ph-empty"><span class="ph-ei">${ic(icon)}</span>${html}</div>`;
   const secHead = (title, more) => `<div class="ph-sech"><h2>${esc(title)}</h2>${more || ''}</div>`;
+  if (ios) {
+    window.startIOS({ card, empty, ic, img, mark, secHead, TABS });
+    return;
+  }
+  addEventListener('resize', () => { scrW = 0; });
+
+
   const sw = (key, on, off) => `<button type="button" class="ph-sw" role="switch" aria-checked="${on ? 'true' : 'false'}" data-sw="${esc(key)}"${off ? ' disabled' : ''}><i></i></button>`;
   const seg = (key, opts, i, big) => `<div class="ph-sg${big ? ' big' : ''}" data-sg="${key}" style="--n:${opts.length};--i:${i}"><span class="th"></span>${opts.map((o, n) => `<button type="button" class="${n === i ? 'on' : ''}" data-sgi="${n}">${o}</button>`).join('')}</div>`;
 

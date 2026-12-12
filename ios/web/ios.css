@@ -1,0 +1,37 @@
+#phone {
+  --sb: env(safe-area-inset-bottom);
+  --pnl: env(safe-area-inset-left);
+  --pnr: env(safe-area-inset-right);
+}
+#screen {
+  position: absolute;
+  inset: env(safe-area-inset-top) 0 0;
+  overflow-y: auto;
+  padding: 16px 0 var(--pb);
+  background: radial-gradient(ellipse 85% 340px at 15% 0, #123848, transparent);
+}
+#screen .brand { display: flex; align-items: center; gap: 8px; margin-bottom: 24px }
+.brand img { width: 181px; height: auto }
+.ph-ui .ph-cover { aspect-ratio: 1; border-radius: 21% }
+.ph-ui .ph-cover img { background: var(--p3) }
+.ph-ui .ph-grid { grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)) }
+.ph-ui .ph-gname { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical }
+.ph-ui .ph-nav button.on { background: var(--indic) }
+.ph-ui input {
+  background: var(--p2);
+  border: 1px solid var(--edge2);
+  border-radius: 14px;
+  width: 100%;
+  padding: 12px;
+  margin-top: 18px;
+  font-size: 16px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.detail { display: grid; gap: 18px; justify-items: center; text-align: center; margin: 24px auto; max-width: 520px }
+.detail .ph-cover { width: min(44vw, 200px) }
+.detail .ph-btn { max-width: 340px }
+.detail h1 { font-size: 26px }
+.detail [aria-pressed=true] { color: var(--acc) }
+.ph-ui .ph-gsub { font-size: 12px }
+.ph-ui .ph-hs, .ph-ui .ph-grid { align-items: start }

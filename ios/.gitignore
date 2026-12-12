@@ -1,0 +1,6 @@
+/dist/
+/src-tauri/target/
+/src-tauri/gen/
+/build/
+/RecompLauncher.xcodeproj/
+/src-tauri/icons/

@@ -1,0 +1,53 @@
+"""Stage the upstream phone assets and declare the bundled PadMint URL schemes."""
+import json
+import plistlib
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+ui = Path('../ui')
+dist = Path('dist')
+dist.mkdir(exist_ok=True)
+for name in ['phone.js', 'phone.css', 'app.css', 'i18n.js']:
+    shutil.copy(ui / name, dist)
+for name in ['fonts', 'i18n']:
+    shutil.copytree(ui / name, dist / name, dirs_exist_ok=True)
+for path in Path('web').iterdir():
+    shutil.copy(path, dist)
+shutil.copy(ui / 'img/wordmark.svg', dist)
+
+games = json.loads(Path('library.json').read_text())['games']
+schemes = sorted({game['link'] for game in games})
+if len(schemes) > 50 or not all(re.fullmatch(r'padmint-[a-z0-9-]+', s) for s in schemes):
+    raise ValueError('Invalid PadMint schemes or iOS query limit exceeded')
+if len({g['id'] for g in games}) != len(games):
+    raise ValueError('Duplicate game ID')
+for game in games:
+    if not re.fullmatch(r'https://github.com/[\w.-]+/[\w.-]+/?', game['repo']):
+        raise ValueError(game['repo'])
+
+build = Path('build')
+icons = build / 'Assets.xcassets/AppIcon.appiconset'
+icons.mkdir(parents=True, exist_ok=True)
+source = '../src-tauri/icons/icon.png'
+Path('src-tauri/icons').mkdir(exist_ok=True)
+shutil.copy(source, 'src-tauri/icons/icon.png')
+subprocess.run(['sips', '-z', '1024', '1024', source, '--out', icons / 'Icon.png'], check=True)
+info = {'author': 'xcode', 'version': 1}
+(icons.parent / 'Contents.json').write_text(json.dumps({'info': info}))
+image = {'idiom': 'universal', 'platform': 'ios', 'size': '1024x1024', 'filename': 'Icon.png'}
+(icons / 'Contents.json').write_text(json.dumps({'info': info, 'images': [image]}))
+(build / 'Info.plist').write_bytes(plistlib.dumps({
+    'CFBundleIdentifier': '$(PRODUCT_BUNDLE_IDENTIFIER)',
+    'CFBundleName': '$(PRODUCT_NAME)',
+    'CFBundleExecutable': '$(EXECUTABLE_NAME)',
+    'CFBundlePackageType': 'APPL',
+    'CFBundleShortVersionString': '0.1.0',
+    'CFBundleVersion': '1',
+    'UILaunchScreen': {},
+    'UIUserInterfaceStyle': 'Dark',
+    'LSApplicationQueriesSchemes': schemes,
+    'UISupportedInterfaceOrientations': ['UIInterfaceOrientation' + direction for direction in
+        ['Portrait', 'PortraitUpsideDown', 'LandscapeLeft', 'LandscapeRight']],
+}))

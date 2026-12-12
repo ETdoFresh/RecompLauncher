@@ -1,5 +1,5 @@
 // Windows, Linux and Mac never load the phone layout. Android's styles (phone.css) are only put in
-// the page on Android (droid.js), and phone.js stops at its first line elsewhere, so none of its
+// the page on Android (droid.js), and phone.js exits early on desktop, so none of its
 // listeners, timers or events run on a PC. Before, phone.js ran on every PC: its Saves listener
 // emptied the desktop's Saves list after every backup, and every new achievement was asked for twice.
 // And the system is only ever the launcher's own answer (window.__RL_OS__, page_os in lib.rs), never
@@ -42,6 +42,11 @@ function runPhone(os) {
   const c = vm.createContext({ document: trap('document'), T: trap('T'), S: trap('S'), invoke: trap('invoke'), onInstall: trap('onInstall'), addEventListener: trap('addEventListener'), setInterval: trap('setInterval'), setTimeout: trap('setTimeout'), N_: (x) => x, t: (x) => x });
   c.window = c;
   if (os) vm.runInContext(`Object.defineProperty(window, '__RL_OS__', { value: '${os}' });`, c);
+  c.startIOS = ({ card, ic }) => {
+    assert.equal(typeof card, 'function');
+    assert.equal(typeof ic, 'function');
+    touched.push('startIOS');
+  };
   try { vm.runInContext(read('phone.js'), c); } catch (e) { touched.push('threw: ' + e.message); }
   return { touched, globals: Object.keys(c).filter((k) => /^(phone|startPhone|droid|screenSettle)/.test(k)) };
 }
@@ -55,7 +60,7 @@ test('phone.js still starts on Android', () => {
 });
 
 // The web view's name says nothing reliable about the system (#708). A web engine's version may be
-// read from it (Android's older engines need it, tv.js), and phone.js, which only runs on Android,
+// read from it (Android's older engines need it, tv.js), and the Android phone layout
 // shows it in About. Nothing else in the page may look at it, or at navigator.platform.
 test('no page script decides the system from the web view', () => {
   const found = [];
@@ -72,5 +77,5 @@ test('no page script decides the system from the web view', () => {
 
 test('the system the page goes by is the launcher\'s answer', () => {
   assert.match(read('droid.js'), /window\.__RL_OS__ === 'android'/);
-  assert.match(read('phone.js'), /^\(function \(\) \{\n(?:\s*\/\/.*\n)*\s*if \(window\.__RL_OS__ !== 'android'\) return;/m);
+  assert.deepEqual(runPhone('ios').touched, ['document.getElementById', 'document.getElementById()', 'startIOS']);
 });

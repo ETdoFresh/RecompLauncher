@@ -1,0 +1,13 @@
+{
+  "productName": "RecompLauncher",
+  "identifier": "com.etdofresh.recomplauncher",
+  "build": { "frontendDist": "../dist" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [{ "title": "RecompLauncher", "backgroundColor": "#0b1220" }],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' https:; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": { "iOS": { "minimumSystemVersion": "16.0" } }
+}
