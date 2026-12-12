@@ -174,7 +174,10 @@ private actor LauncherService {
     func run(_ action: String) async throws -> Data {
         let result: Object
         switch action {
-        case "list", "refresh": result = try await catalog(force: action == "refresh")
+        case "list", "refresh":
+            var list = try await catalog(force: action == "refresh")
+            list["players"] = Array(WebPlayers.titles.keys)
+            result = list
         case "account": result = try await account()
         case "start": result = try await start()
         case "poll", "reopen":

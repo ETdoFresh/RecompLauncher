@@ -1,5 +1,6 @@
 // Keep the account's project IDs distinct from the installed PadMint app IDs.
 function storeCatalog(source) {
+  const players = new Set(source.players);
   const platforms = new Map(source.origins.map(item => [item.id, item.name]));
   const apps = source.apps.map(app => ({
     id: 'rl:' + app.id,
@@ -17,6 +18,7 @@ function storeCatalog(source) {
     soon: app.soon,
     systems: app.systems || [],
     store: true,
+    webPlayer: players.has(app.id),
   }));
   const index = new Map(apps.map(app => [app.id, app]));
   const featured = source.banner.map(id => index.get('rl:' + id)).filter(app => app?.hero);
@@ -31,9 +33,10 @@ function storeImage(url, width) {
 function filterGames(games, { query, origin, order }) {
   const terms = query.trim().toLocaleLowerCase().split(/\s+/);
   const matches = games.filter(game => {
+    if (origin === 'web' && !game.webPlayer) return false;
     if (origin === 'ios' && game.store) return false;
     if (origin === 'store' && !game.store) return false;
-    if (origin && !['store', 'ios'].includes(origin) && game.platform !== origin) return false;
+    if (origin && !['store', 'ios', 'web'].includes(origin) && game.platform !== origin) return false;
     const fields = [game.title, game.name, game.platform, game.author, ...(game.systems || [])];
     const text = fields.join(' ').toLocaleLowerCase();
     return terms.every(term => text.includes(term));

@@ -1,5 +1,7 @@
 """Stage the upstream phone assets and declare the bundled PadMint URL schemes."""
 import json
+import os
+from urllib.parse import urlsplit
 import plistlib
 import re
 import shutil
@@ -30,6 +32,16 @@ for game in games:
 build = Path('build')
 icons = build / 'Assets.xcassets/AppIcon.appiconset'
 icons.mkdir(parents=True, exist_ok=True)
+players = {}
+if registry := os.getenv('RL_WEB_PLAYERS'):
+    players = json.loads(Path(registry).read_text())
+    for project, address in players.items():
+        url = urlsplit(address)
+        if not re.fullmatch(r'[a-zA-Z0-9_.-]+', project):
+            raise ValueError('Invalid project identifier')
+        if url.scheme != 'https' or not url.hostname or url.username or url.password or not url.path.endswith('/'):
+            raise ValueError('Use a public HTTPS game directory ending in /')
+(build / 'WebPlayers.json').write_text(json.dumps(players))
 source = '../src-tauri/icons/icon.png'
 Path('src-tauri/icons').mkdir(exist_ok=True)
 shutil.copy(source, 'src-tauri/icons/icon.png')
@@ -43,8 +55,8 @@ image = {'idiom': 'universal', 'platform': 'ios', 'size': '1024x1024', 'filename
     'CFBundleName': '$(PRODUCT_NAME)',
     'CFBundleExecutable': '$(EXECUTABLE_NAME)',
     'CFBundlePackageType': 'APPL',
-    'CFBundleShortVersionString': '0.2.0',
-    'CFBundleVersion': '2',
+    'CFBundleShortVersionString': '0.3.0',
+    'CFBundleVersion': '3',
     'UILaunchScreen': {},
     'UIUserInterfaceStyle': 'Dark',
     'LSApplicationQueriesSchemes': schemes,

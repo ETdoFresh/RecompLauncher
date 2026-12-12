@@ -25,7 +25,7 @@ window.startIOS = async ({ card, empty, ic, img, mark, secHead, TABS }) => {
   let limit = 60;
   const find = id => games.get(id);
   const art = game => `<span class="ph-cover ${game.store ? 'poster' : ''}"><i>${esc(game.name)}</i>${img(game.art)}</span>`;
-  const label = game => game.installed ? t('Installed') : game.platform + (game.store ? '' : ' · iOS');
+  const label = game => game.webPlayer ? 'Web · ' + game.platform : game.installed ? t('Installed') : game.platform + (game.store ? '' : ' · iOS');
   const tile = game => card({ id: game.id, name: game.title }, esc(label(game)), false, art(game));
   const message = () => esc(t('Something went wrong. Try again in a bit.'));
   const button = (key, title, icon, style = 'sec') =>
@@ -54,7 +54,7 @@ window.startIOS = async ({ card, empty, ic, img, mark, secHead, TABS }) => {
   function catalogPage() {
     const search = esc(t('Search'));
     const origins = [...new Set([...games.values()].map(game => game.platform))].sort();
-    const platforms = [['', t('All')], ['store', 'RecompLauncher'], ['ios', 'iOS · PadMint'], ...origins.map(name => [name, name])];
+    const platforms = [['', t('All')], ['web', 'Web'], ['store', 'RecompLauncher'], ['ios', 'iOS · PadMint'], ...origins.map(name => [name, name])];
     const orders = [['popular', t('Popular')], ['updated', t('Recently Updated')], ['az', t('Alphabetical')]];
     return `<div class="ph-padx">
       <input type="search" aria-label="${search}" placeholder="${search}" value="${esc(filter.query)}">
@@ -100,22 +100,23 @@ window.startIOS = async ({ card, empty, ic, img, mark, secHead, TABS }) => {
     const heading = `<div class="ph-padx ph-row"><h1 class="ph-vt ph-disp ph-grow">${esc(t(tabs[tab]))}</h1>${refresh}</div>`;
     if (tab === 'user') return heading + accountPage();
     if (tab === 'catalog') return heading + `<p class="ph-padx ph-mut" id="catalog-status">${esc(status)}</p>` + catalogPage();
+    const web = store.apps.filter(game => game.webPlayer);
     const installed = local.filter(game => game.installed);
     if (tab === 'library') {
       const saved = [...favorites].map(find).filter(Boolean);
-      const sections = section(t('Favorites'), saved, true) + section(t('Saved'), savedGames())
+      const sections = section('Web', web, true) + section(t('Favorites'), saved, true) + section(t('Saved'), savedGames())
         + section(t('Installed'), installed);
       return heading + (sections || empty('library', esc(t('No games yet')) + button('browse', t('Catalog'), 'catalog')));
     }
     const brand = `<div class="brand ph-padx">${mark(34)}<img class="ld" src="wordmark.svg" alt="RecompLauncher">
       ${button('profile', account.username || t('Sign in'), 'user', 'sec sm')}</div>`;
-    const played = recent.map(find).filter(game => game?.installed);
+    const played = recent.map(find).filter(game => game?.installed || game?.webPlayer);
     const popular = filterGames(store.apps, { query: '', order: 'popular' }).slice(0, 14);
     const updated = filterGames(store.apps, { query: '', order: 'updated' }).slice(0, 14);
     const hero = `<div class="ph-hero">${store.featured.slice(0, 6).map(banner).join('')}</div>`;
     const notice = status ? empty('catalog', esc(status) + (loading ? '' : button('refresh', t('Refresh'), 'refresh'))) : '';
     return brand + hero + notice + section(t('Continue Playing'), played, true)
-      + section(t('Installed'), installed, true) + section(t('Popular Right Now'), popular, true)
+      + section('Web', web, true) + section(t('Installed'), installed, true) + section(t('Popular Right Now'), popular, true)
       + section(t('Saved'), savedGames(), true) + section(t('Recently Updated'), updated, true)
       + section('iOS · PadMint', local, true);
   }
@@ -128,7 +129,8 @@ window.startIOS = async ({ card, empty, ic, img, mark, secHead, TABS }) => {
       const systems = { windows: 'Windows', linux: 'Linux', macos: 'macOS', android: 'Android' };
       const targets = game.systems.map(key => systems[key] || key).join(' · ');
       info = [game.author, game.version, game.soon && t('Coming Soon'), targets].filter(Boolean).join(' · ');
-      actions = button('website', t('On recomplauncher.com'), 'globe', 'pri wide');
+      actions = game.webPlayer ? button('play', t('Play') + ' · Web', 'play', 'pri wide') : '';
+      actions += button('website', t('On recomplauncher.com'), 'globe', game.webPlayer ? 'sec wide' : 'pri wide');
     } else {
       info = 'iOS · ' + (game.installed ? t('Installed') : t('Not installed'));
       actions = game.installed ? button('play', t('Play'), 'play', 'pri wide') : button('setup', t('Setup') + ' · PadMint', 'pad', 'pri wide');
@@ -221,6 +223,7 @@ window.startIOS = async ({ card, empty, ic, img, mark, secHead, TABS }) => {
     const ok = await invoke('open_game', { id, destination }).catch(() => false);
     control.disabled = false;
     if (!ok) {
+      if (destination === 'play' && find(id)?.webPlayer) return;
       await refresh();
       const alert = screen.querySelector('[role=alert]');
       if (alert && selected === id) alert.textContent = t('Something went wrong. Try again in a bit.');

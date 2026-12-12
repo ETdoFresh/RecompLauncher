@@ -23,6 +23,7 @@ struct Game {
 extern "C" {
     fn rl_request(action: *const c_char, context: *mut c_void);
     fn rl_installed(url: *const c_char) -> bool;
+    fn rl_play_web(id: *const c_char, context: *mut c_void);
     fn rl_open(url: *const c_char, context: *mut c_void);
 }
 
@@ -79,6 +80,14 @@ async fn open_game(
     destination: Destination,
     library: tauri::State<'_, Library>,
 ) -> Result<bool, ()> {
+    if matches!(destination, Destination::Play) {
+        if let Some(project) = id.strip_prefix("rl:") {
+            let project = CString::new(project).map_err(|_| ())?;
+            let (sender, result) = oneshot::channel();
+            unsafe { rl_play_web(project.as_ptr(), Box::into_raw(Box::new(sender)).cast()) };
+            return result.await.map_err(|_| ());
+        }
+    }
     let game = || library.games.iter().find(|g| g.id == id).ok_or(());
     let target = match destination {
         Destination::Project => game()?.repo.clone(),
