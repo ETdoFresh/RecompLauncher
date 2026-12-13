@@ -11,6 +11,7 @@ targets:
       - LauncherService.swift
       - WebPlayer.swift
       - NativePlayer.swift
+      - SourceGames.swift
       - build/WebPlayers.json
       - build/Assets.xcassets
     settings:

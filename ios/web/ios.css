@@ -14,6 +14,13 @@
 .brand img { width: 181px; height: auto }
 .ph-ui .ph-cover { aspect-ratio: 1; border-radius: 21% }
 .ph-ui .ph-cover img { background: var(--p3) }
+.ph-ui .source-art {
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 75% 20%, #257a87, transparent 64%), linear-gradient(145deg, #214a64, #152038);
+  color: #92fff4;
+}
+.ph-ui .source-art svg { width: 58%; height: 58%; stroke-width: 1.4 }
 .ph-ui .ph-grid { grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)) }
 .ph-ui .ph-gname { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical }
 .ph-ui .ph-nav button.on { background: var(--indic) }

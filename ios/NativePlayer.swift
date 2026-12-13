@@ -6,6 +6,10 @@ final class NativePlayer: NSObject {
     private typealias Entry = @convention(c) (@convention(c) () -> Void) -> Int32
     static let titles = Bundle.main.object(forInfoDictionaryKey: "RLNativePlayers") as? [String: String] ?? [:]
     private typealias Prepare = @convention(c) (UnsafeMutableRawPointer, @convention(c) (Bool) -> Void) -> Void
+    private typealias SourcePrepare = @convention(c) (UnsafeMutableRawPointer, UnsafeMutableRawPointer, @convention(c) (Bool) -> Void) -> Void
+    private static var sourcePrepares: [String: SourcePrepare] = [:]
+    private static var sourceReady: ((Bool) -> Void)?
+    private var finished: ((Bool) -> Void)?
     private static var prepares: [String: Prepare] = [:]
     private static var pending: UnsafeMutableRawPointer?
     private static var current: NativePlayer?
@@ -34,12 +38,46 @@ final class NativePlayer: NSObject {
         if let prepare = dlsym(handle, "RLPrepare") {
             prepares[name] = unsafeBitCast(prepare, to: Prepare.self)
         }
+        if let prepare = dlsym(handle, "RLPrepareSource") {
+            sourcePrepares[name] = unsafeBitCast(prepare, to: SourcePrepare.self)
+        }
         entries[name] = entry
         return entry
     }
 
+    @MainActor
+    static func runSource(_ name: String, config: [String: Any]) async -> Bool? {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive }
+        guard current == nil, pending == nil, sourceReady == nil,
+              let window = scene?.keyWindow, let root = window.rootViewController,
+              root.presentedViewController == nil, let entry = resolve(name),
+              let prepare = sourcePrepares[name] else { return false }
+        return await withCheckedContinuation { continuation in
+            sourceReady = { play in
+                guard play else {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                // Keep the package's files alive until the game has fully exited.
+                let session = NativePlayer(entry: entry, launcher: window) { _ in }
+                session.finished = { continuation.resume(returning: $0) }
+                current = session
+                session.perform(#selector(run), with: nil, afterDelay: 0)
+            }
+            let package = config as NSDictionary
+            withExtendedLifetime(package) {
+                prepare(Unmanaged.passUnretained(root).toOpaque(), Unmanaged.passUnretained(package).toOpaque()) { play in
+                    let callback = NativePlayer.sourceReady
+                    NativePlayer.sourceReady = nil
+                    callback?(play)
+                }
+            }
+        }
+    }
+
     static func prepare(id: String, context: UnsafeMutableRawPointer) {
-        guard current == nil, pending == nil, let name = titles[id], resolve(name) != nil else {
+        guard current == nil, pending == nil, sourceReady == nil, let name = titles[id], resolve(name) != nil else {
             rl_complete(context, false)
             return
         }
@@ -62,7 +100,7 @@ final class NativePlayer: NSObject {
     }
 
     static func start(name: String, launcher: UIWindow, completion: @escaping (Bool) -> Void) {
-        guard current == nil, pending == nil, let entry = resolve(name) else {
+        guard current == nil, pending == nil, sourceReady == nil, let entry = resolve(name) else {
             completion(false)
             return
         }
@@ -85,6 +123,7 @@ final class NativePlayer: NSObject {
         launcher.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
         complete(result == 0)
         Self.current = nil
+        finished?(result == 0)
     }
 }
 

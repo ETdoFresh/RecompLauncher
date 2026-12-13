@@ -33,3 +33,15 @@ test('only the signed build selects native games, with one entry per catalog pro
   assert.equal(view.filterGames(apps, { query: '', origin: 'web' })[0].id, 'rl:two');
   assert.equal(view.filterGames(apps, { query: '', origin: 'native' })[0].id, 'rl:one');
 });
+
+test('local source games stay distinct from matching catalog and PadMint IDs', () => {
+  const [game] = view.sourceGames([{ id: 'demo', title: 'Local Demo', removable: true }]);
+  const remote = view.storeCatalog({ apps: [{ id: 'demo', name: 'Remote Demo' }], origins: [], banner: [] });
+  assert.equal(game.id, 'source:demo');
+  assert.equal(game.removable, true);
+  assert.notEqual(game.id, remote.apps[0].id);
+  assert.equal(view.filterGames([game], { query: 'local', origin: 'SDL2' }).length, 1);
+  for (const origin of ['ios', 'store', 'native', 'web']) {
+    assert.equal(view.filterGames([game], { query: '', origin }).length, 0);
+  }
+});

@@ -185,6 +185,10 @@ private actor LauncherService {
             list["players"] = Array(WebPlayers.titles.keys)
             list["nativePlayers"] = NativePlayer.titles
             result = list
+        case "sources", "importSource":
+            result = try await SourceGames.handle(action)
+        case let command where command.hasPrefix("playSource:") || command.hasPrefix("removeSource:"):
+            result = try await SourceGames.handle(command)
         case "account": result = try await account()
         case "start": result = try await start()
         case "poll", "reopen":

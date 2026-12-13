@@ -57,7 +57,27 @@ if registry := os.getenv('RL_NATIVE_PLAYERS'):
         if not (framework / name).is_file():
             raise FileNotFoundError(framework)
         dependencies.append(dict(framework=str(framework), embed=True, link=False, codeSign=True))
-spec = {'targets': {'RecompLauncher': {'dependencies': dependencies}}}
+target = {'dependencies': dependencies}
+source_player = os.getenv('RL_SOURCE_PLAYER', '')
+if source_player:
+    if source_player not in engines.values():
+        raise ValueError('Source player must be an embedded native framework')
+    source_dir = Path(os.environ['RL_SOURCE_PACKAGES'])
+    signer = source_dir / 'signer.pub'
+    if signer.stat().st_size != 32:
+        raise ValueError('Expected a 32-byte Ed25519 public key')
+    shutil.copy(signer, build / 'SourceSigner.pub')
+    packages = build / 'SourceGames'
+    if packages.exists():
+        shutil.rmtree(packages)
+    packages.mkdir()
+    for package in (source_dir / 'bundled').glob('*.rlgame'):
+        shutil.copy(package, packages)
+    target['sources'] = [
+        {'path': 'SourceSigner.pub', 'buildPhase': 'resources'},
+        {'path': 'SourceGames', 'type': 'folder', 'buildPhase': 'resources'},
+    ]
+spec = {'targets': {'RecompLauncher': target}}
 (build / 'Native.json').write_text(json.dumps(spec))
 source = '../src-tauri/icons/icon.png'
 Path('src-tauri/icons').mkdir(exist_ok=True)
@@ -72,8 +92,9 @@ image = {'idiom': 'universal', 'platform': 'ios', 'size': '1024x1024', 'filename
     'CFBundleName': '$(PRODUCT_NAME)',
     'CFBundleExecutable': '$(EXECUTABLE_NAME)',
     'CFBundlePackageType': 'APPL',
-    'CFBundleShortVersionString': '0.6.0',
-    'CFBundleVersion': '6',
+    'CFBundleShortVersionString': '0.7.0',
+    'CFBundleVersion': '7',
+    **({'RLSourcePlayer': source_player} if source_player else {}),
     'UILaunchScreen': {},
     'UIUserInterfaceStyle': 'Dark',
     'LSApplicationQueriesSchemes': schemes,

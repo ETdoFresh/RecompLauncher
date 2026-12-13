@@ -43,7 +43,7 @@ function filterGames(games, { query, origin, order }) {
   const matches = games.filter(game => {
     if (origin === 'native' && !game.nativePlayer) return false;
     if (origin === 'web' && !game.webPlayer) return false;
-    if (origin === 'ios' && game.store) return false;
+    if (origin === 'ios' && (game.store || game.source)) return false;
     if (origin === 'store' && !game.store) return false;
     if (origin && !['store', 'ios', 'web', 'native'].includes(origin) && game.platform !== origin) return false;
     const fields = [game.title, game.name, game.platform, game.author, ...(game.systems || [])];
@@ -53,4 +53,12 @@ function filterGames(games, { query, origin, order }) {
   if (order === 'az') return matches.sort((a, b) => a.title.localeCompare(b.title));
   if (order === 'updated') return matches.sort((a, b) => (b.released || '').localeCompare(a.released || ''));
   return matches.sort((a, b) => (b.downloads || 0) - (a.downloads || 0));
+}
+
+// Keep local packages separate from remote catalog IDs and PadMint URL schemes.
+function sourceGames(entries) {
+  return entries.map(({ id, title, removable }) => ({
+    id: 'source:' + id, source: id, name: title, title, removable,
+    platform: 'SDL2', art: '', downloads: 0, released: ''
+  }));
 }

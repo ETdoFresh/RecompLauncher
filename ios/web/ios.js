@@ -12,6 +12,10 @@ window.startIOS = async ({ card, empty, ic, img, mark, secHead, TABS }) => {
   const recent = JSON.parse(localStorage.getItem('recent') || '[]');
   const filter = { query: '', origin: '', order: 'popular' };
   let local = [];
+  let sources = [];
+  let canImport = false;
+  let sourceError = false;
+  let sourceBusy = false;
   let store = { apps: [], featured: [] };
   let games = new Map();
   let loading = false;
@@ -24,8 +28,10 @@ window.startIOS = async ({ card, empty, ic, img, mark, secHead, TABS }) => {
   let scroll = 0;
   let limit = 60;
   const find = id => games.get(id);
-  const art = game => `<span class="ph-cover ${game.store ? 'poster' : ''}"><i>${esc(game.name)}</i>${img(game.art)}</span>`;
+  const art = game => game.source ? `<span class="ph-cover source-art">${ic('pad')}</span>` :
+    `<span class="ph-cover ${game.store ? 'poster' : ''}"><i>${esc(game.name)}</i>${img(game.art)}</span>`;
   function label(game) {
+    if (game.source) return 'C · SDL2';
     if (game.nativePlayer) return 'iOS · ARM64';
     if (game.webPlayer) return 'Web · ' + game.platform;
     if (game.installed) return t('Installed');
@@ -102,7 +108,8 @@ window.startIOS = async ({ card, empty, ic, img, mark, secHead, TABS }) => {
   function page() {
     const status = catalogStatus();
     const refresh = tab === 'catalog' ? button('refresh', t('Refresh'), 'refresh', 'sec sm') : '';
-    const heading = `<div class="ph-padx ph-row"><h1 class="ph-vt ph-disp ph-grow">${esc(t(tabs[tab]))}</h1>${refresh}</div>`;
+    const add = tab === 'library' && canImport ? button('import', t('Add') + ' .rlgame', 'file', 'sec sm') : '';
+    const heading = `<div class="ph-padx ph-row"><h1 class="ph-vt ph-disp ph-grow">${esc(t(tabs[tab]))}</h1>${refresh}${add}</div>`;
     if (tab === 'user') return heading + accountPage();
     if (tab === 'catalog') return heading + `<p class="ph-padx ph-mut" id="catalog-status">${esc(status)}</p>` + catalogPage();
     const native = store.apps.filter(game => game.nativePlayer);
@@ -111,13 +118,14 @@ window.startIOS = async ({ card, empty, ic, img, mark, secHead, TABS }) => {
     const installed = local.filter(game => game.installed);
     if (tab === 'library') {
       const saved = [...favorites].map(find).filter(Boolean);
-      const sections = ready + section('Web', web, true) + section(t('Favorites'), saved, true) + section(t('Saved'), savedGames())
+      const warning = sourceError ? `<p class="ph-padx" role="alert">${message()}</p>` : '';
+      const sections = warning + section(t('Build') + ' · SDL2', sources, true) + ready + section('Web', web, true) + section(t('Favorites'), saved, true) + section(t('Saved'), savedGames())
         + section(t('Installed'), installed);
       return heading + (sections || empty('library', esc(t('No games yet')) + button('browse', t('Catalog'), 'catalog')));
     }
     const brand = `<div class="brand ph-padx">${mark(34)}<img class="ld" src="wordmark.svg" alt="RecompLauncher">
       ${button('profile', account.username || t('Sign in'), 'user', 'sec sm')}</div>`;
-    const played = recent.map(find).filter(game => game?.installed || game?.webPlayer || game?.nativePlayer);
+    const played = recent.map(find).filter(game => game?.installed || game?.source || game?.webPlayer || game?.nativePlayer);
     const popular = filterGames(store.apps, { query: '', order: 'popular' }).slice(0, 14);
     const updated = filterGames(store.apps, { query: '', order: 'updated' }).slice(0, 14);
     const hero = `<div class="ph-hero">${store.featured.slice(0, 6).map(banner).join('')}</div>`;
@@ -132,7 +140,11 @@ window.startIOS = async ({ card, empty, ic, img, mark, secHead, TABS }) => {
     const saved = favorites.has(game.id);
     const favorite = saved ? t('Remove from Favorites') : t('Add to Favorites');
     let actions, info;
-    if (game.store) {
+    if (game.source) {
+      info = t('Build') + ' · C → MIR';
+      actions = button('play', t('Play'), 'play', 'pri wide');
+      if (game.removable) actions += button('removeSource', t('Remove'), 'trash', 'sec wide');
+    } else if (game.store) {
       const systems = { windows: 'Windows', linux: 'Linux', macos: 'macOS', android: 'Android' };
       const targets = game.systems.map(key => systems[key] || key).join(' · ');
       info = [game.author, game.version, game.soon && t('Coming Soon'), targets].filter(Boolean).join(' · ');
@@ -168,7 +180,7 @@ window.startIOS = async ({ card, empty, ic, img, mark, secHead, TABS }) => {
   }
 
   function updateGames() {
-    games = new Map([...store.apps, ...local].map(game => [game.id, game]));
+    games = new Map([...store.apps, ...local, ...sources].map(game => [game.id, game]));
     if (selected && !find(selected)) selected = null;
     if (tab === 'catalog' && !selected && screen.querySelector('input:focus')) {
       document.getElementById('catalog-status').textContent = catalogStatus();
@@ -179,6 +191,24 @@ window.startIOS = async ({ card, empty, ic, img, mark, secHead, TABS }) => {
       return;
     }
     draw(screen.scrollTop);
+  }
+
+  async function loadSources(action = 'sources') {
+    if (sourceBusy) return;
+    sourceBusy = true;
+    sourceError = false;
+    try {
+      const result = await request(action);
+      if (result.cancelled) return;
+      canImport = !!result.enabled;
+      sources = sourceGames(result.games || []);
+      if (action.startsWith('removeSource:')) selected = null;
+    } catch {
+      sourceError = true;
+    } finally {
+      sourceBusy = false;
+      updateGames();
+    }
   }
 
   async function loadStore(force = false) {
@@ -238,7 +268,15 @@ window.startIOS = async ({ card, empty, ic, img, mark, secHead, TABS }) => {
         return;
       }
     }
-    const ok = await invoke('open_game', { id, destination }).catch(() => false);
+    let ok;
+    if (find(id)?.source) {
+      const result = await request('playSource:' + find(id).source).catch(() => null);
+      control.disabled = false;
+      if (result?.cancelled) return;
+      ok = result?.played;
+    } else {
+      ok = await invoke('open_game', { id, destination }).catch(() => false);
+    }
     control.disabled = false;
     if (!ok) {
       if (destination === 'play' && find(id)?.webPlayer) return;
@@ -275,6 +313,8 @@ window.startIOS = async ({ card, empty, ic, img, mark, secHead, TABS }) => {
     const control = event.target.closest('button');
     if (!control) return;
     const { action, open, tab: next } = control.dataset;
+    if (action === 'import') return loadSources('importSource');
+    if (action === 'removeSource' && find(selected)?.removable) return loadSources('removeSource:' + find(selected).source);
     if (action === 'retry') return refresh();
     if (action === 'refresh') return loadStore(true);
     if (['start', 'cancel', 'signout', 'reopen', 'account'].includes(action)) return accountAction(action);
@@ -313,6 +353,7 @@ window.startIOS = async ({ card, empty, ic, img, mark, secHead, TABS }) => {
     else if (account.username) accountAction('account');
   });
   window.addEventListener('focus', refresh);
+  loadSources();
   loadStore();
   refresh();
   accountAction('account');

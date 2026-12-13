@@ -4,7 +4,7 @@ This fork shares the upstream phone cards, icons, typography, styles and transla
 
 Open Account, tap Sign in and approve the device on the official website. Return to the launcher to finish. The app stores the session in this device’s Keychain and reads the account’s saved projects into Library. Favorites and recent launches stay local. Sign out removes the local session and requests revocation on the server.
 
-Install a game using [PadMint](https://github.com/chrissotraidis/padmint#readme), then return to the launcher. Library shows apps that register a supported PadMint URL scheme. Games in the same app share a launch target. Setup opens the builder instructions and Game page opens the port repository. Play hands off to the installed app. Signing, game builds and updates run outside this launcher.
+Install a game using [PadMint](https://github.com/chrissotraidis/padmint#readme), then return to the launcher. Library shows apps that register a supported PadMint URL scheme. Games in the same app share a launch target. Setup opens the builder instructions and Game page opens the port repository. Play hands off to the installed app. PadMint handles signing, game builds and updates for these entries.
 
 ## Native engines
 
@@ -13,6 +13,16 @@ Set `RL_NATIVE_PLAYERS` to the absolute path of a local JSON file mapping projec
 Each trusted engine exports `int RLRun(void (*started)(void))` with C linkage. The launcher calls it on the main thread. Call started once the game window is visible. Pump UIKit events during play, handle a return control, release resources and return zero on success. Engines share the host process and must support repeated sessions. A process exit or crash ends the launcher. Use a private save directory and package resources inside the framework. Keep third-party builds and data local.
 
 An engine may also export `void RLPrepare(void *presenter, void (*done)(bool))`. Play calls this optional hook on the main thread with a borrowed UIKit view controller. The engine can present a setup or build screen. After dismissing it, call done exactly once on the main thread with true to launch or false to cancel. Older engines go straight to RLRun. Keep any compiler input inside the signed framework and run compilation off the UI thread.
+
+## Signed source games
+
+Choose Library → Add .rlgame to import a package from Files. Select the game and tap Play. An imported package with the same ID replaces the previous local copy. Remove deletes the imported copy and compiled cache, keeping saves. A bundled copy with the same ID becomes available again.
+
+Set `RL_SOURCE_PLAYER` to an embedded native engine name and `RL_SOURCE_PACKAGES` to a local directory containing the 32-byte Ed25519 public key `signer.pub` and optional `bundled/<id>.rlgame` files. Keep the private key outside the project. Only sign trusted code because the engine shares the launcher process.
+
+Version 1 uses a 64-byte Ed25519 signature of the following binary property list. Its fields are integer `version` (1), lowercase slug `id`, string `title`, array `sources` of 1–256 preprocessed C data blobs, and dictionary `assets` mapping relative paths to data. The payload limit is 128 MiB. The launcher verifies the package at import and launch. The web view receives display metadata and IDs.
+
+The engine exports `void RLPrepareSource(void *presenter, void *package, void (*done)(bool))`. The second argument is a borrowed NSDictionary with `id`, `title`, `folder`, `count` and `cache`. The staging directory contains numbered units starting at `0.i` and an `assets` directory. The cache path is scoped to the signed package digest and app build. Copy the dictionary before returning, compile off the main thread and call done once on the main thread after dismissal. The files remain available until cancellation or RLRun returns.
 
 ## In-app web editions
 
