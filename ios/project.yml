@@ -12,6 +12,7 @@ targets:
       - WebPlayer.swift
       - NativePlayer.swift
       - SourceGames.swift
+      - CatalogBuild.swift
       - build/WebPlayers.json
       - build/Assets.xcassets
     settings:

@@ -5,6 +5,7 @@ function storeCatalog(source) {
   const platforms = new Map(source.origins.map(item => [item.id, item.name]));
   const apps = source.apps.map(app => ({
     id: 'rl:' + app.id,
+    repo: app.repo,
     title: app.name,
     name: app.game || app.name,
     platform: platforms.get(app.origin) || app.origin,
@@ -61,4 +62,20 @@ function sourceGames(entries) {
     id: 'source:' + id, source: id, name: title, title, removable,
     platform: 'SDL2', art: '', downloads: 0, released: ''
   }));
+}
+
+// Join only native-verified packages to their catalog identity. Offline,
+// the signed metadata supplies the tile until the catalog returns.
+function catalogGames(apps, packages) {
+  const games = new Map(apps.map(game => [game.id, game]));
+  for (const item of packages) {
+    if (!item.repo) continue;
+    const id = 'rl:' + item.id;
+    const listing = games.get(id);
+    if (listing && (listing.nativePlayer || listing.repo !== item.repo)) continue;
+    const base = listing || { id, title: item.title, name: item.title, art: '', systems: [],
+      platform: 'SDL2', store: true, repo: item.repo, version: item.version };
+    games.set(id, { ...base, source: item.id, sourceVersion: item.version, removable: item.removable });
+  }
+  return [...games.values()];
 }

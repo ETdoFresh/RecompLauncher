@@ -13,6 +13,11 @@ window.startIOS = async ({ card, empty, ic, img, mark, secHead, TABS }) => {
   const filter = { query: '', origin: '', order: 'popular' };
   let local = [];
   let sources = [];
+  let packages = [];
+  let personal = [];
+  let showPersonal = false;
+  let catalogBuild = null;
+  const reports = new Map();
   let canImport = false;
   let sourceError = false;
   let sourceBusy = false;
@@ -28,7 +33,7 @@ window.startIOS = async ({ card, empty, ic, img, mark, secHead, TABS }) => {
   let scroll = 0;
   let limit = 60;
   const find = id => games.get(id);
-  const art = game => game.source ? `<span class="ph-cover source-art">${ic('pad')}</span>` :
+  const art = game => game.source && !game.art ? `<span class="ph-cover source-art">${ic('pad')}</span>` :
     `<span class="ph-cover ${game.store ? 'poster' : ''}"><i>${esc(game.name)}</i>${img(game.art)}</span>`;
   function label(game) {
     if (game.source) return 'C · SDL2';
@@ -50,7 +55,7 @@ window.startIOS = async ({ card, empty, ic, img, mark, secHead, TABS }) => {
   }
 
   function results() {
-    const matches = filterGames([...games.values()], filter);
+    const matches = filterGames([...games.values()].filter(game => !game.source || game.store), filter);
     const head = t('All Games') + ' · ' + fmtNum(matches.length);
     const more = matches.length > limit ? button('more', t('Show more'), 'chev') : '';
     return section(head, matches.slice(0, limit)) + more || empty('catalog', esc(t('No games match this filter yet.')));
@@ -109,7 +114,8 @@ window.startIOS = async ({ card, empty, ic, img, mark, secHead, TABS }) => {
     const status = catalogStatus();
     const refresh = tab === 'catalog' ? button('refresh', t('Refresh'), 'refresh', 'sec sm') : '';
     const add = tab === 'library' && canImport ? button('import', t('Add') + ' .rlgame', 'file', 'sec sm') : '';
-    const heading = `<div class="ph-padx ph-row"><h1 class="ph-vt ph-disp ph-grow">${esc(t(tabs[tab]))}</h1>${refresh}${add}</div>`;
+    const files = tab === 'library' && personal.length ? button('files', t('Files'), 'box', 'sec sm') : '';
+    const heading = `<div class="ph-padx ph-row"><h1 class="ph-vt ph-disp ph-grow">${esc(t(tabs[tab]))}</h1>${refresh}${files}${add}</div>`;
     if (tab === 'user') return heading + accountPage();
     if (tab === 'catalog') return heading + `<p class="ph-padx ph-mut" id="catalog-status">${esc(status)}</p>` + catalogPage();
     const native = store.apps.filter(game => game.nativePlayer);
@@ -117,15 +123,16 @@ window.startIOS = async ({ card, empty, ic, img, mark, secHead, TABS }) => {
     const web = store.apps.filter(game => game.webPlayer);
     const installed = local.filter(game => game.installed);
     if (tab === 'library') {
-      const saved = [...favorites].map(find).filter(Boolean);
+      const saved = [...favorites].map(find).filter(game => game && (!game.source || game.store));
       const warning = sourceError ? `<p class="ph-padx" role="alert">${message()}</p>` : '';
-      const sections = warning + section(t('Build') + ' · SDL2', sources, true) + ready + section('Web', web, true) + section(t('Favorites'), saved, true) + section(t('Saved'), savedGames())
+      const filesSection = showPersonal ? section(t('Files'), personal, true) : '';
+      const sections = warning + filesSection + section(t('Build') + ' · SDL2', sources, true) + ready + section('Web', web, true) + section(t('Favorites'), saved, true) + section(t('Saved'), savedGames())
         + section(t('Installed'), installed);
       return heading + (sections || empty('library', esc(t('No games yet')) + button('browse', t('Catalog'), 'catalog')));
     }
     const brand = `<div class="brand ph-padx">${mark(34)}<img class="ld" src="wordmark.svg" alt="RecompLauncher">
       ${button('profile', account.username || t('Sign in'), 'user', 'sec sm')}</div>`;
-    const played = recent.map(find).filter(game => game?.installed || game?.source || game?.webPlayer || game?.nativePlayer);
+    const played = recent.map(find).filter(game => game?.installed || (game?.source && game.store) || game?.webPlayer || game?.nativePlayer);
     const popular = filterGames(store.apps, { query: '', order: 'popular' }).slice(0, 14);
     const updated = filterGames(store.apps, { query: '', order: 'updated' }).slice(0, 14);
     const hero = `<div class="ph-hero">${store.featured.slice(0, 6).map(banner).join('')}</div>`;
@@ -141,8 +148,9 @@ window.startIOS = async ({ card, empty, ic, img, mark, secHead, TABS }) => {
     const favorite = saved ? t('Remove from Favorites') : t('Add to Favorites');
     let actions, info;
     if (game.source) {
-      info = t('Build') + ' · C → MIR';
+      info = [game.sourceVersion, 'C → MIR', game.author].filter(Boolean).join(' · ');
       actions = button('play', t('Play'), 'play', 'pri wide');
+      if (game.store) actions += button('website', t('On recomplauncher.com'), 'globe', 'sec wide');
       if (game.removable) actions += button('removeSource', t('Remove'), 'trash', 'sec wide');
     } else if (game.store) {
       const systems = { windows: 'Windows', linux: 'Linux', macos: 'macOS', android: 'Android' };
@@ -152,6 +160,10 @@ window.startIOS = async ({ card, empty, ic, img, mark, secHead, TABS }) => {
       if (game.nativePlayer) {
         info = ['iOS', 'ARM64', game.author].filter(Boolean).join(' · ');
         actions = button('play', t('Play'), 'play', 'pri wide');
+      }
+      if (canImport && !game.nativePlayer) {
+        const title = catalogBuild === game.id ? t('Loading…') : t('Build') + ' · iOS';
+        actions += button('buildCatalog', title, 'box', actions ? 'sec wide' : 'pri wide');
       }
       actions += button('website', t('On recomplauncher.com'), 'globe', actions ? 'sec wide' : 'pri wide');
     } else {
@@ -163,11 +175,12 @@ window.startIOS = async ({ card, empty, ic, img, mark, secHead, TABS }) => {
       <div class="detail">${art(game)}
         <h1 class="ph-disp">${esc(game.title)}</h1>
         <p class="ph-mut">${esc(game.name)} · ${esc(game.platform)}</p>
-        <p>${esc(info)}</p>${actions}
+        <p>${esc(info)}</p>
+        <p role="alert">${esc(reports.get(game.id) || '')}</p>
+        ${actions}
         <button class="ph-btn sec wide" data-action="favorite" aria-pressed="${saved}">${ic('heart')}${esc(favorite)}</button>
         ${game.blurb ? `<p>${esc(game.blurb)}</p>` : ''}
-        ${game.needs && !game.nativePlayer ? `<p class="ph-mut">${esc(game.needs)}</p>` : ''}
-        <p role="alert"></p>
+        ${game.needs && !game.nativePlayer && !game.source ? `<p class="ph-mut">${esc(game.needs)}</p>` : ''}
       </div></div>`;
   }
 
@@ -180,7 +193,9 @@ window.startIOS = async ({ card, empty, ic, img, mark, secHead, TABS }) => {
   }
 
   function updateGames() {
-    games = new Map([...store.apps, ...local, ...sources].map(game => [game.id, game]));
+    const catalog = catalogGames(store.apps, packages);
+    sources = catalog.filter(game => game.source);
+    games = new Map([...catalog, ...local, ...(showPersonal ? personal : [])].map(game => [game.id, game]));
     if (selected && !find(selected)) selected = null;
     if (tab === 'catalog' && !selected && screen.querySelector('input:focus')) {
       document.getElementById('catalog-status').textContent = catalogStatus();
@@ -201,13 +216,39 @@ window.startIOS = async ({ card, empty, ic, img, mark, secHead, TABS }) => {
       const result = await request(action);
       if (result.cancelled) return;
       canImport = !!result.enabled;
-      sources = sourceGames(result.games || []);
+      packages = result.games || [];
+      personal = sourceGames(packages.filter(item => !item.repo));
+      if (action === 'importSource' && result.personal) showPersonal = true;
       if (action.startsWith('removeSource:')) selected = null;
     } catch {
       sourceError = true;
     } finally {
       sourceBusy = false;
       updateGames();
+    }
+  }
+
+  async function buildCatalog() {
+    const id = selected;
+    if (catalogBuild || !find(id)?.store || !canImport || sourceBusy) return;
+    catalogBuild = id;
+    reports.delete(id);
+    draw(screen.scrollTop);
+    try {
+      const result = await request('buildCatalog:' + id.slice(3));
+      if (result.reason) reports.set(id, result.reason);
+      if (result.installed) {
+        await loadSources();
+        if (selected === id && find(id)?.source) {
+          const play = screen.querySelector('[data-action="play"]');
+          if (play) await launch(play, 'play');
+        }
+      }
+    } catch {
+      reports.set(id, t('Something went wrong. Try again in a bit.'));
+    } finally {
+      catalogBuild = null;
+      if (selected === id) draw(screen.scrollTop);
     }
   }
 
@@ -283,11 +324,13 @@ window.startIOS = async ({ card, empty, ic, img, mark, secHead, TABS }) => {
       await refresh();
       const alert = screen.querySelector('[role=alert]');
       if (alert && selected === id) alert.textContent = t('Something went wrong. Try again in a bit.');
-    } else if (destination === 'play') {
-      const history = [id, ...recent.filter(key => key !== id)].slice(0, 12);
-      recent.splice(0, recent.length, ...history);
-      localStorage.setItem('recent', JSON.stringify(recent));
-    }
+    } else if (destination === 'play') remember(id);
+  }
+
+  function remember(id) {
+    const history = [id, ...recent.filter(key => key !== id)].slice(0, 12);
+    recent.splice(0, recent.length, ...history);
+    localStorage.setItem('recent', JSON.stringify(recent));
   }
 
   screen.addEventListener('load', event => event.target.classList.add('ld'), true);
@@ -313,8 +356,13 @@ window.startIOS = async ({ card, empty, ic, img, mark, secHead, TABS }) => {
     const control = event.target.closest('button');
     if (!control) return;
     const { action, open, tab: next } = control.dataset;
-    if (action === 'import') return loadSources('importSource');
-    if (action === 'removeSource' && find(selected)?.removable) return loadSources('removeSource:' + find(selected).source);
+    if (action === 'files') {
+      showPersonal = !showPersonal;
+      return updateGames();
+    }
+    if (action === 'buildCatalog') return buildCatalog();
+    if (action === 'import' && !catalogBuild) return loadSources('importSource');
+    if (action === 'removeSource' && !catalogBuild && find(selected)?.removable) return loadSources('removeSource:' + find(selected).source);
     if (action === 'retry') return refresh();
     if (action === 'refresh') return loadStore(true);
     if (['start', 'cancel', 'signout', 'reopen', 'account'].includes(action)) return accountAction(action);

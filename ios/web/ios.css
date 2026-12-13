@@ -53,3 +53,6 @@
 .filters select { min-width: 0; max-width: 52%; color-scheme: dark }
 #results > button { display: flex; margin: 0 auto }
 .detail { overflow-wrap: anywhere }
+
+.detail [role="alert"]:empty { display: none }
+.detail [role="alert"] { max-width: 340px; color: var(--mut); font-size: 15px }

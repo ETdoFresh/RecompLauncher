@@ -45,3 +45,30 @@ test('local source games stay distinct from matching catalog and PadMint IDs', (
     assert.equal(view.filterGames([game], { query: '', origin }).length, 0);
   }
 });
+
+test('a verified source package uses the catalog tile and stable saved ID', () => {
+  const { apps } = view.storeCatalog({
+    apps: [{ id: 'demo', repo: 'org/demo', name: 'Catalog Name', source: 'spoof' }],
+    origins: [], banner: []
+  });
+  assert.equal(apps[0].source, undefined);
+  const games = view.catalogGames(apps, [{ id: 'demo', title: 'Build', repo: 'org/demo', version: '1.2' }]);
+  assert.equal(games.length, 1);
+  assert.equal(games[0].id, 'rl:demo');
+  assert.equal(games[0].title, 'Catalog Name');
+  assert.equal(games[0].source, 'demo');
+  assert.equal(games[0].sourceVersion, '1.2');
+});
+
+test('a matching slug from a different repository cannot attach to a listing', () => {
+  const games = view.catalogGames([{ id: 'rl:demo', repo: 'org/demo' }], [{ id: 'demo', repo: 'someone/demo' }]);
+  assert.equal(games.length, 1);
+  assert.equal(games[0].source, undefined);
+});
+
+test('offline source entries use signed metadata and omit private examples', () => {
+  const games = view.catalogGames([], [{ id: 'one', title: 'Local' }, { id: 'two', title: 'Two', repo: 'org/two' }]);
+  assert.equal(games.length, 1);
+  assert.equal(games[0].id, 'rl:two');
+  assert.equal(games[0].title, 'Two');
+});

@@ -16,6 +16,10 @@ An engine may also export `void RLPrepare(void *presenter, void (*done)(bool))`.
 
 ## Signed source games
 
+On a catalog entry, **Build · iOS** checks the catalog repository’s GitHub release and source tree for a signed `<catalog-id>.rlgame` file. The native launcher verifies its signature, project ID and repository before installation. When the entry is still open, the compiler starts automatically. If the project lacks a package, the launcher reports what it found in the source tree. The scan is a compatibility hint. It cannot determine the dependencies of every build target.
+
+A catalog package includes a signed `repo` string matching the catalog’s owner/repository. Optional `revision` and `versionName` identify the prepared source. The optional `controls` array contains SDL scancode names for touch controls. The same package can ship in the signed app for offline play. The Library shows these packages under their catalog names. Choose Files for older personal packages without repository metadata.
+
 Choose Library → Add .rlgame to import a package from Files. Select the game and tap Play. An imported package with the same ID replaces the previous local copy. Remove deletes the imported copy and compiled cache, keeping saves. A bundled copy with the same ID becomes available again.
 
 Set `RL_SOURCE_PLAYER` to an embedded native engine name and `RL_SOURCE_PACKAGES` to a local directory containing the 32-byte Ed25519 public key `signer.pub` and optional `bundled/<id>.rlgame` files. Keep the private key outside the project. Only sign trusted code because the engine shares the launcher process.

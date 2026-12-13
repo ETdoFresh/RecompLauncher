@@ -65,7 +65,7 @@ private actor LauncherService {
     private var generation = 0
     private var cache: URL {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("launcher-catalog-v1.json")
+            .appendingPathComponent("launcher-catalog-v2.json")
     }
 
     private func fetch(_ request: URLRequest) async throws -> Object {
@@ -99,7 +99,7 @@ private actor LauncherService {
             let source = try await fetch(URLRequest(url: URL(string: site + "/pc-catalog.json")!, timeoutInterval: 30))
             guard let apps = source["apps"] as? [Object], !apps.isEmpty else { throw ServiceError.invalid }
             let fields = Set(["id", "name", "game", "origin", "cover", "hero", "blurb", "version",
-                              "author", "systems", "downloads", "released", "soon", "needs"])
+                              "author", "repo", "tag", "systems", "downloads", "released", "soon", "needs"])
             let compact = apps.map { game in game.filter { fields.contains($0.key) } }
             let result: Object = ["apps": compact, "banner": source["banner"] ?? [],
                                   "origins": source["origins"] ?? [], "time": Date().timeIntervalSince1970]
@@ -171,6 +171,17 @@ private actor LauncherService {
         return try await account()
     }
 
+    private func build(_ id: String) async throws -> Object {
+        guard SourceGames.engine != nil else { throw ServiceError.invalid }
+        let source = try await catalog(force: false)
+        guard let apps = source["apps"] as? [Object],
+              let listing = apps.first(where: { $0["id"] as? String == id }),
+              let project = CatalogBuild(id: id, listing: listing) else {
+            return ["reason": "No source repository is available for this listing."]
+        }
+        return await project.attempt()
+    }
+
     func run(_ action: String) async throws -> Data {
         let result: Object
         switch action {
@@ -185,6 +196,8 @@ private actor LauncherService {
             list["players"] = Array(WebPlayers.titles.keys)
             list["nativePlayers"] = NativePlayer.titles
             result = list
+        case let command where command.hasPrefix("buildCatalog:"):
+            result = try await build(String(command.dropFirst("buildCatalog:".count)))
         case "sources", "importSource":
             result = try await SourceGames.handle(action)
         case let command where command.hasPrefix("playSource:") || command.hasPrefix("removeSource:"):

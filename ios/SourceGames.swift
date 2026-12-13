@@ -7,12 +7,17 @@ import UniformTypeIdentifiers
 enum SourceGames {
     private enum Failure: Error { case invalid }
     private struct Package: Decodable {
+        let repo: String?
+        let revision: String?
+        let versionName: String?
+        let controls: [String]?
         let version: Int
         let id: String
         let title: String
         let sources: [Data]
         let assets: [String: Data]
     }
+    static let maxBytes = 128 * 1024 * 1024 + 64
     private static let files = FileManager.default
     private static let directory = URL.applicationSupportDirectory.appendingPathComponent("SourceGames")
     private static let bundled = Bundle.main.bundleURL.appendingPathComponent("SourceGames")
@@ -28,7 +33,7 @@ enum SourceGames {
     }
 
     private static func read(_ url: URL) throws -> (Package, Data) {
-        let limit = 128 * 1024 * 1024 + 64
+        let limit = maxBytes
         let info = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
         guard info.isRegularFile == true, let size = info.fileSize, (65...limit).contains(size),
               let key else { throw Failure.invalid }
@@ -55,7 +60,8 @@ enum SourceGames {
             let urls = (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
             for url in urls where url.pathExtension == "rlgame" {
                 guard let (game, _) = try? read(url), url.lastPathComponent == game.id + ".rlgame" else { continue }
-                entries[game.id] = ["id": game.id, "title": game.title, "removable": folder == directory]
+                entries[game.id] = ["id": game.id, "title": game.title, "removable": folder == directory,
+                                    "repo": game.repo ?? "", "version": game.versionName ?? ""]
             }
         }
         return entries.keys.sorted().compactMap { entries[$0] }
@@ -85,12 +91,22 @@ enum SourceGames {
         let cache = URL.cachesDirectory.appendingPathComponent("SourceGames/\(id)")
         try files.createDirectory(at: cache, withIntermediateDirectories: true)
         let config: [String: Any] = ["id": id, "title": game.title, "folder": folder.path,
-            "count": game.sources.count, "cache": cache.appendingPathComponent("\(build)-\(digest).mir").path]
+            "count": game.sources.count, "controls": game.controls ?? [], "cache": cache.appendingPathComponent("\(build)-\(digest).mir").path]
         return await NativePlayer.runSource(engine, config: config)
+    }
+
+    static func installVerified(_ file: URL, id: String, repo: String) throws -> [String: Any] {
+        guard let (game, bytes) = try? read(file), game.id == id, game.repo == repo else {
+            throw CatalogBuild.Problem.invalid
+        }
+        try files.createDirectory(at: directory, withIntermediateDirectories: true)
+        try bytes.write(to: directory.appendingPathComponent(id + ".rlgame"), options: .atomic)
+        return ["installed": true]
     }
 
     static func handle(_ action: String) async throws -> [String: Any] {
         guard engine != nil, key != nil else { return ["enabled": false] }
+        var personal = false
         if action == "importSource" {
             if let url = await PackagePicker.choose() {
                 defer { try? files.removeItem(at: url) }
@@ -100,6 +116,7 @@ enum SourceGames {
                 }
                 try files.createDirectory(at: directory, withIntermediateDirectories: true)
                 try bytes.write(to: directory.appendingPathComponent(game.id + ".rlgame"), options: .atomic)
+                personal = game.repo == nil
             }
         } else if action.hasPrefix("playSource:") {
             guard let played = try await play(String(action.dropFirst("playSource:".count))) else {
@@ -112,7 +129,7 @@ enum SourceGames {
             try files.removeItem(at: directory.appendingPathComponent(id + ".rlgame"))
             try? files.removeItem(at: URL.cachesDirectory.appendingPathComponent("SourceGames/\(id)"))
         }
-        return ["enabled": true, "games": items()]
+        return ["enabled": true, "games": items(), "personal": personal]
     }
 }
 
